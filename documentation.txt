@@ -1,0 +1,235 @@
+Mini Project 1 Documentation
+
+Mini Project 1 Submission
+Group Details:
+Member 1 Name: Tanmay Amritkar
+Member 1 Roll number: 23CS30066
+Member 2 Name: Aditya Prakash
+Member 2 Roll number: 23CS10088
+
+1. Data Structures
+
+In ksocket.h
+
+1. window
+   - head_index: start of the circular window region.
+   - tail_index: end of the circular window region.
+   - available_slots: currently usable capacity for the corresponding logical window.
+   - sequence_by_slot[BUF_SIZE]: sequence number stored for each circular-buffer slot.
+   - last_acknowledged: latest ACK observed by the sender side.
+   - last_transmitted: latest sequence number transmitted by the sender side.
+   - sent_at[BUF_SIZE]: timestamp for each transmitted-but-unacknowledged slot.
+
+2. socket_buffers
+   - outbound[BUF_SIZE][MSG_SIZE + 1]: sender-side buffered messages waiting to be sent or acknowledged.
+   - inbound[BUF_SIZE][MSG_SIZE + 1]: receiver-side buffered messages waiting to be consumed by the application.
+
+3. sockinfo
+   - udp_fd: UDP socket corresponding to the logical KTP socket.
+   - owner_pid: process that created the KTP socket.
+   - local_addr: bound local source address for the UDP socket.
+   - peer_addr: remote peer address associated with the KTP socket.
+   - buffers: sender/receiver message buffers.
+   - send_window: sender-side flow-control and retransmission state.
+   - recv_window: receiver-side buffering and flow-control state.
+   - pending_duplicate_ack_count: tracks repeated duplicate-ACK resend attempts after receiver-side no-space situations.
+   - last_ack_sent: latest cumulative ACK sent by the receiver side.
+   - is_free: whether this shared-memory entry is available for a new KTP socket.
+   - is_bound: whether the KTP socket has been bound with local and peer addresses.
+   - last_ack_sent_at: timestamp of the latest ACK transmission.
+
+In initksocket.c
+
+4. receiver_state
+   - Enumerates the receiver thread state machine stages:
+     PREPARE_SELECT, WAIT_FOR_ACTIVITY, HANDLE_TIMEOUT, PROCESS_READY_SOCKETS.
+
+5. sender_state
+   - Enumerates the sender thread state machine stages:
+     SLEEP and SCAN_SOCKETS.
+
+6. ktp_header
+   - message_type[MSG_TYPE]: "DATA" or "ACK\0".
+   - sequence_number: 8-bit packet sequence number.
+   - advertised_window: piggybacked receiver window size.
+
+7. parsed_packet
+   - type: parsed packet type as a null-terminated string.
+   - sequence_number: parsed packet sequence number.
+   - advertised_window: parsed receiver window value.
+   - payload: parsed message content for DATA packets.
+
+8. receiver_cycle
+   - ready_set: fd_set prepared for select().
+   - wait_timeout: timeout used by select().
+   - max_fd: highest UDP socket descriptor currently monitored.
+   - activity_count: return value of select() for the current iteration.
+
+2. Functions in ksocket.c
+
+1. is_valid_socket_signature()
+   - Validates the parameters passed to k_socket().
+
+2. shared_memory_ready()
+   - Checks whether the shared memory pointer has been attached.
+
+3. send_window_is_full()
+   - Detects whether the sender-side circular buffer has free room.
+
+4. recv_window_is_empty()
+   - Detects whether the receiver-side application buffer has any deliverable message.
+
+5. clear_socket_buffers()
+   - Clears all sender-side and receiver-side message buffers of a socket entry.
+
+6. initialize_socket_entry()
+   - Initializes a newly allocated shared-memory socket entry.
+
+7. create_udp_socket_for_entry()
+   - Creates the underlying UDP socket for a KTP socket entry.
+
+8. bind_udp_socket_for_entry()
+   - Performs the real UDP bind() using the stored local address.
+
+9. destination_matches_binding()
+   - Verifies that k_sendto() is targeting the peer configured through k_bind().
+
+10. queue_outbound_payload()
+    - Copies an application message into the sender-side circular buffer.
+
+11. dequeue_inbound_payload()
+    - Returns the earliest available buffered inbound message to the application.
+
+12. reset_socket_entry()
+    - Closes UDP resources and clears the shared-memory entry so it can be reused.
+
+13. k_socket()
+    - Allocates a free KTP socket entry, creates the UDP socket, initializes state, and returns the logical KTP socket id.
+
+14. k_bind()
+    - Stores local/peer address metadata and binds the underlying UDP socket to the given local address.
+
+15. k_sendto()
+    - Appends a message to the sender-side buffer after checking destination validity and buffer capacity.
+
+16. k_recvfrom()
+    - Returns one complete buffered message from the receiver-side buffer, or ENOMESSAGE if none exists.
+
+17. k_close()
+    - Releases the KTP socket entry and closes the underlying UDP socket.
+
+18. dropMessage()
+    - Simulates an unreliable channel by probabilistically discarding a received packet.
+
+19. init_window()
+    - Initializes a circular window structure used for sender-side and receiver-side bookkeeping.
+
+3. Functions in initksocket.c
+
+1. build_packet()
+   - Builds a DATA or ACK packet from structured fields.
+
+2. parse_packet()
+   - Parses raw bytes received from UDP into packet fields.
+
+3. window_count()
+   - Returns the active span of a circular window.
+
+4. next_seq()
+   - Computes the next sequence number while preserving the protocol’s non-zero sequence usage.
+
+5. send_ack()
+   - Sends an ACK packet containing the last in-order sequence number and current receiver window.
+
+6. retransmit_packet()
+   - Retransmits a previously sent but unacknowledged sender-window packet.
+
+7. send_new_packet()
+   - Assigns a fresh sequence number and transmits a newly buffered sender-side packet.
+
+8. slide_sender_window()
+   - Removes cumulatively acknowledged packets from the sender window.
+
+9. prepare_receiver_cycle()
+   - Builds the fd_set for select() from all active UDP sockets.
+
+10. wait_for_receiver_activity()
+    - Calls select() to wait for incoming packets or timeout.
+
+11. handle_timeout_duplicate_acks()
+    - Resends duplicate ACKs when receiver space becomes available after a prior no-space condition.
+
+12. packet_from_expected_peer()
+    - Ensures a received UDP packet belongs to the configured remote peer.
+
+13. handle_ack_packet()
+    - Updates sender-window state using a received ACK packet.
+
+14. receiver_already_buffered_sequence()
+    - Detects duplicate DATA packets already buffered at the receiver side.
+
+15. data_packet_outside_window()
+    - Checks whether a received DATA packet lies outside the current receiver window and, if required, sends a duplicate ACK.
+
+16. store_data_packet()
+    - Stores a valid DATA packet in the receiver buffer and advances the in-order receive boundary when possible.
+
+17. handle_data_packet()
+    - Implements receiver-side DATA processing policy, including no-space and duplicate handling.
+
+18. process_ready_socket()
+    - Reads a packet from a ready UDP socket, applies dropMessage(), validates the peer, and dispatches ACK or DATA handling.
+
+19. threadR()
+    - Receiver thread state machine that waits on select(), processes packets, and handles timeout-driven duplicate ACK logic.
+
+20. sender_window_has_timeout()
+    - Checks whether any in-flight sender-window packet has exceeded timeout T.
+
+21. retransmit_timed_out_packets()
+    - Retransmits all packets currently inside swnd when timeout occurs.
+
+22. transmit_unsent_packets()
+    - Sends newly buffered messages whenever sender-window space permits.
+
+23. handle_sender_socket()
+    - Runs retransmission and fresh-transmission checks for one active KTP socket.
+
+24. threadS()
+    - Sender thread state machine that sleeps for T/2 and periodically scans all active sockets.
+
+25. run_garbage_collector_loop()
+    - Child process loop that closes orphaned KTP sockets whose owner processes have died.
+
+26. cleanup()
+    - Removes shared memory and semaphores during shutdown and terminates the garbage collector process.
+
+27. initialize_shared_memory()
+    - Creates and attaches the shared memory segment that stores all KTP socket entries.
+
+28. initialize_semaphore_set()
+    - Creates and initializes one semaphore per logical KTP socket entry.
+
+29. spawn_garbage_collector_process()
+    - Forks the garbage collector child process.
+
+30. main()
+    - Initializes IPC resources, starts the garbage collector process, and launches the receiver and sender threads.
+
+4. Experimental Results Table
+
+
+| p value | Total transmissions | Number of messages | Average transmissions per message |
+|--------:|--------------------:|-------------------:|----------------------------------:|
+| 0.05 | 249 | 241 | 1.0332 |
+| 0.10 | 265 | 241 | 1.0996 |
+| 0.15 | 280 | 241 | 1.1618 |
+| 0.20 | 295 | 241 | 1.2241 |
+| 0.25 | 365 | 241 | 1.5145 |
+| 0.30 | 388 | 241 | 1.6100 |
+| 0.35 | 357 | 241 | 1.4813 |
+| 0.40 | 437 | 241 | 1.8133 |
+| 0.45 | 537 | 241 | 2.2282 |
+| 0.50 | 637 | 241 | 2.6432 |
+
+

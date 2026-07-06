@@ -1,0 +1,10 @@
+# Build artifacts
+*.o
+*.a
+initk
+u1
+u2
+
+# Generated output
+received*.txt
+sample_input.txt
