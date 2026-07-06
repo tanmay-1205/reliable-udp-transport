@@ -1,4 +1,6 @@
-# Computer Networks Lab : Mini Project 1
+# Reliable UDP Transport
+
+Computer Networks Lab : Mini Project 1
 
 Tanmay Amritkar - 23CS30066 \
 Aditya Prakash - 23CS10088
