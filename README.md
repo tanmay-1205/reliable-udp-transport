@@ -5,6 +5,8 @@ Computer Networks Lab : Mini Project 1
 Tanmay Amritkar - 23CS30066 \
 Aditya Prakash - 23CS10088
 
+A user-space reliable transport layer built on top of UDP. The `ksocket` library adds sequencing, acknowledgements, sliding-window flow control, and retransmission so applications can send messages reliably between processes.
+
 ## Setup and Running
 
 ## Run locally
